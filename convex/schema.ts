@@ -57,6 +57,13 @@ export default defineSchema({
     aiRiskLevel: v.optional(v.string()),
     aiRecommendations: v.optional(v.any()),
     aiScoredDate: v.optional(v.string()),
+    aiTemperature: v.optional(v.string()),       // "hot" | "warm" | "cold"
+    aiDealRank: v.optional(v.number()),          // 1-10 score
+    aiHasCarSelected: v.optional(v.boolean()),
+    aiHasTradeSubmitted: v.optional(v.boolean()),
+    aiHasAppointment: v.optional(v.boolean()),
+    aiTemperatureReason: v.optional(v.string()),
+    aiScoredAt: v.optional(v.number()),          // ms timestamp
 
     // Timestamps from API (authoritative)
     dealCreatedAt: v.optional(v.number()),       // ms — from API `created_date`
