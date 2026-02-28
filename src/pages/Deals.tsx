@@ -1,6 +1,6 @@
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api"; // Force Vite to restart
-import { formatDistanceToNow } from "date-fns";
+import { timeAgo, formatEasternShort } from "../lib/time";
 import { Search, Filter, Mail, Phone } from "lucide-react";
 import clsx from "clsx";
 
@@ -86,8 +86,8 @@ export default function Deals() {
                        <span className="text-slate-600">{deal.salesPerson1FirstName || 'Unassigned'}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4 text-slate-500 text-xs text-right sm:text-left">
-                    {formatDistanceToNow(deal._creationTime, { addSuffix: true })}
+                  <td className="px-6 py-4 text-slate-500 text-xs text-right sm:text-left" title={formatEasternShort(deal.dealCreatedAt)}>
+                    {timeAgo(deal.dealCreatedAt ?? deal._creationTime)}
                   </td>
                 </tr>
               ))

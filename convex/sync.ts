@@ -3,6 +3,14 @@ import { internal } from "./_generated/api";
 
 const BASE44_API = "https://base44.app/api/apps/6900d8f18678d0668840afe5/entities/Deal?sort=-created_date&limit=10000";
 
+// Emails that are system/automated/non-rep — excluded from speed-to-lead
+const SYSTEM_EMAILS = new Set([
+  "system@caroogocrm.com",    // Import System, Duplicate Prevention
+  "system@adf-import",        // ADF Import
+  "brianh@elysianonline.com", // External eLead system account
+  "dmartin@collinsautogroup.com", // IT — not a sales rep
+]);
+
 // Detect system/automated comments (eLead Parser, service accounts, etc.)
 function isSystemComment(comment: any): boolean {
   const email: string = comment.created_by || "";
@@ -10,35 +18,73 @@ function isSystemComment(comment: any): boolean {
   return (
     email.includes("no-reply.base44.com") ||
     email.startsWith("service+") ||
+    email.startsWith("system@") ||
+    SYSTEM_EMAILS.has(email) ||
     name === "eLead Parser" ||
+    name === "Import System" ||
+    name === "Duplicate Prevention" ||
+    name === "ADF Import" ||
     name === "System"
   );
 }
 
-// Parse ISO date string → ms timestamp (returns undefined if invalid)
-function parseIso(iso: string | null | undefined): number | undefined {
+// ── Timezone helpers ──
+// Base44 API inconsistency:
+//   deal.created_date / updated_date  → UTC (no Z suffix)
+//   comment.created_date              → local Eastern time (no offset suffix)
+
+/** Parse a deal-level date (UTC, no Z) → ms */
+function parseDealDate(iso: string | null | undefined): number | undefined {
   if (!iso) return undefined;
-  const ms = new Date(iso).getTime();
+  // Force UTC interpretation by appending Z
+  const ms = new Date(iso.replace(" ", "T") + "Z").getTime();
+  return isNaN(ms) ? undefined : ms;
+}
+
+/** Determine if an Eastern date is in DST (EDT = UTC-4) or standard (EST = UTC-5) */
+function easternOffset(utcMs: number): string {
+  const d = new Date(utcMs);
+  const year = d.getUTCFullYear();
+  // DST start: second Sunday in March at 2 AM local
+  const marchFirst = new Date(Date.UTC(year, 2, 1));
+  const dstStart = new Date(Date.UTC(year, 2, 8 + ((7 - marchFirst.getUTCDay()) % 7), 7)); // 2 AM EST = 7 AM UTC
+  // DST end: first Sunday in November at 2 AM local
+  const novFirst = new Date(Date.UTC(year, 10, 1));
+  const dstEnd = new Date(Date.UTC(year, 10, 1 + ((7 - novFirst.getUTCDay()) % 7), 6)); // 2 AM EDT = 6 AM UTC
+  return d >= dstStart && d < dstEnd ? "-04:00" : "-05:00";
+}
+
+/** Parse a comment-level date (local Eastern, no offset) → ms */
+function parseCommentDate(iso: string | null | undefined): number | undefined {
+  if (!iso) return undefined;
+  const clean = iso.replace(" ", "T");
+  // First pass: treat as UTC to approximate the date for DST lookup
+  const approxUtcMs = new Date(clean + "Z").getTime();
+  if (isNaN(approxUtcMs)) return undefined;
+  // Second pass: re-parse with correct Eastern offset
+  const offset = easternOffset(approxUtcMs);
+  const ms = new Date(clean + offset).getTime();
   return isNaN(ms) ? undefined : ms;
 }
 
 // Compute activity metrics from a deal's comments array
 function computeMetrics(deal: any) {
   const createdAtIso: string = deal.created_date || "";
-  const dealCreatedAt = parseIso(createdAtIso);
+  // Deal date is UTC (no Z), comment dates are local Eastern — parse accordingly
+  const dealCreatedAt = parseDealDate(createdAtIso);
   const comments: any[] = Array.isArray(deal.comments) ? deal.comments : [];
 
   let lastActivityAt: number | undefined;
   let firstRepResponseAt: number | undefined;
   let repCommentCount = 0;
 
-  // Sort comments chronologically
+  // Sort comments chronologically using Eastern-aware parsing
   const sorted = [...comments].sort((a, b) => {
-    return (parseIso(a.created_date) ?? 0) - (parseIso(b.created_date) ?? 0);
+    return (parseCommentDate(a.created_date) ?? 0) - (parseCommentDate(b.created_date) ?? 0);
   });
 
   for (const c of sorted) {
-    const ts = parseIso(c.created_date);
+    const ts = parseCommentDate(c.created_date);
     if (!ts) continue;
 
     // Track most recent comment
@@ -58,8 +104,7 @@ function computeMetrics(deal: any) {
   let speedToLeadMinutes: number | undefined;
   if (dealCreatedAt && firstRepResponseAt) {
     speedToLeadMinutes = Math.round(((firstRepResponseAt - dealCreatedAt) / 60000) * 10) / 10;
-    // Clamp negative values (clock skew) to 0
-    if (speedToLeadMinutes < 0) speedToLeadMinutes = 0;
+    if (speedToLeadMinutes < 0) speedToLeadMinutes = 0; // clamp clock skew
   }
 
   return {
@@ -80,7 +125,7 @@ function buildCommunications(dealId: any, externalDealId: string, deal: any) {
     dealId,
     externalDealId,
     text: c.text || "",
-    commentAt: parseIso(c.created_date) ?? 0,
+    commentAt: parseCommentDate(c.created_date) ?? 0, // Eastern → UTC ms
     commentAtIso: c.created_date || "",
     authorName: c.created_by_name || "Unknown",
     authorEmail: c.created_by || "",
