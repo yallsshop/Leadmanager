@@ -4,6 +4,31 @@ import { api, internal } from "./_generated/api";
 import { GoogleGenAI } from "@google/genai";
 
 // ─────────────────────────────────────────────────────────────
+// DIAGNOSTIC — see what rep values exist in the deals table
+// ─────────────────────────────────────────────────────────────
+
+export const debugRepData = query({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("deals").collect();
+    const seen = new Map<string, number>();
+    for (const d of all) {
+      const key = JSON.stringify({
+        email: d.salesPerson1Email ?? null,
+        firstName: d.salesPerson1FirstName ?? null,
+        lastName: d.salesPerson1LastName ?? null,
+        name: d.salesPerson1Name ?? null,
+      });
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+    }
+    return Array.from(seen.entries())
+      .map(([k, count]) => ({ ...JSON.parse(k), count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 20);
+  },
+});
+
+// ─────────────────────────────────────────────────────────────
 // QUERIES
 // ─────────────────────────────────────────────────────────────
 

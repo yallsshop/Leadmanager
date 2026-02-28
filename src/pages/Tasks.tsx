@@ -229,6 +229,7 @@ function PriorityGroup({ priority, tasks }: { priority: string; tasks: any[] }) 
 export default function Tasks() {
   const tasks     = useQuery(api.tasks.listForRep, { repEmail: MY_EMAIL }) ?? [];
   const doneTasks = useQuery(api.tasks.listDoneForRep, { repEmail: MY_EMAIL }) ?? [];
+  const repDebug  = useQuery(api.tasks.debugRepData, {});
   const generate  = useAction(api.tasks.generateForRep);
 
   const [isGenerating, setIsGenerating] = useState(false);
@@ -332,6 +333,21 @@ export default function Tasks() {
           <div>
             <p className="font-semibold text-slate-700">No tasks yet</p>
             <p className="text-sm text-slate-400 mt-1">Click "Generate AI Tasks" to analyze your active deals and create a prioritized action list.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Debug: show rep data when 0 tasks returned after generation */}
+      {lastGenResult === 0 && repDebug && repDebug.length > 0 && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2">
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Rep names found in database (top 20):</p>
+          <p className="text-xs text-slate-400">Looking for: email=tnicheols@collinsautogroup.com or firstName=tyler/tnicheols</p>
+          <div className="space-y-1 max-h-48 overflow-y-auto">
+            {repDebug.map((r, i) => (
+              <div key={i} className="text-xs font-mono bg-white border border-slate-100 rounded px-2 py-1 text-slate-700">
+                email={r.email ?? "null"} | first={r.firstName ?? "null"} | last={r.lastName ?? "null"} | name={r.name ?? "null"} ({r.count})
+              </div>
+            ))}
           </div>
         </div>
       )}
