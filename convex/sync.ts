@@ -17,17 +17,10 @@ export const pollDeals = internalAction({
     });
 
     try {
-      const apiToken = process.env.BASE44_API_TOKEN;
-      if (!apiToken) {
-        throw new Error("BASE44_API_TOKEN is not set in Convex environment variables.");
-      }
-
-      // Fetch from Base44 with auth
+      // Fetch from Base44 (no auth required — app ID is embedded in URL)
       const response = await fetch(BASE44_API, {
         headers: {
           "accept": "application/json",
-          "authorization": `Bearer ${apiToken}`,
-          "x-app-id": APP_ID,
         },
       });
       if (!response.ok) {
