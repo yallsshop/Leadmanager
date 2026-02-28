@@ -98,6 +98,15 @@ export const upsert = internalMutation({
   args: {
     externalId: v.string(),
     data: v.any(),
+    metrics: v.optional(v.object({
+      dealCreatedAt: v.optional(v.number()),
+      dealCreatedAtIso: v.optional(v.string()),
+      lastActivityAt: v.optional(v.number()),
+      firstRepResponseAt: v.optional(v.number()),
+      speedToLeadMinutes: v.optional(v.number()),
+      totalComments: v.number(),
+      repCommentCount: v.number(),
+    })),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -105,6 +114,7 @@ export const upsert = internalMutation({
       .withIndex("by_externalId", (q) => q.eq("externalId", args.externalId))
       .unique();
 
+    const m = args.metrics;
     const dealData = {
       externalId: args.externalId,
       dealId: args.data.deal_id ?? undefined,
@@ -141,24 +151,31 @@ export const upsert = internalMutation({
       tradeYear: args.data.trade_year || undefined,
       customerInShowroom: args.data.customer_in_showroom ?? undefined,
       steps: args.data.steps || undefined,
-      comments: args.data.comments || undefined,
       communications: args.data.communications || undefined,
       aiScore: args.data.ai_score ?? undefined,
       aiRiskLevel: args.data.ai_risk_level || undefined,
       aiRecommendations: args.data.ai_recommendations || undefined,
       aiScoredDate: args.data.ai_scored_date || undefined,
+      // Authoritative timestamps from API
+      dealCreatedAt: m?.dealCreatedAt ?? undefined,
+      dealCreatedAtIso: m?.dealCreatedAtIso ?? undefined,
       originalCreatedDate: args.data.original_created_date || undefined,
-      externalCreatedDate: args.data.created_date || undefined,
       externalUpdatedDate: args.data.updated_date || undefined,
       createdBy: args.data.created_by || undefined,
+      // Activity metrics computed from comments
+      lastActivityAt: m?.lastActivityAt ?? undefined,
+      firstRepResponseAt: m?.firstRepResponseAt ?? undefined,
+      speedToLeadMinutes: m?.speedToLeadMinutes ?? undefined,
+      totalComments: m?.totalComments ?? 0,
+      repCommentCount: m?.repCommentCount ?? 0,
       rawData: args.data,
     };
 
     if (existing) {
-      // Check if updated
       const hasChanged =
         existing.externalUpdatedDate !== dealData.externalUpdatedDate ||
-        existing.status !== dealData.status;
+        existing.status !== dealData.status ||
+        existing.totalComments !== dealData.totalComments;
 
       if (hasChanged) {
         await ctx.db.patch(existing._id, dealData);

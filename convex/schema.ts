@@ -49,7 +49,7 @@ export default defineSchema({
     // Deal progress
     customerInShowroom: v.optional(v.boolean()),
     steps: v.optional(v.any()),
-    comments: v.optional(v.any()),
+    comments: v.optional(v.any()),      // raw from API (kept for legacy docs)
     communications: v.optional(v.any()),
 
     // AI fields
@@ -58,11 +58,20 @@ export default defineSchema({
     aiRecommendations: v.optional(v.any()),
     aiScoredDate: v.optional(v.string()),
 
-    // Timestamps
-    originalCreatedDate: v.optional(v.string()),
-    externalCreatedDate: v.optional(v.string()),
+    // Timestamps from API (authoritative)
+    dealCreatedAt: v.optional(v.number()),       // ms — from API `created_date`
+    dealCreatedAtIso: v.optional(v.string()),    // ISO string for display
+    originalCreatedDate: v.optional(v.string()), // API `original_created_date` (local format)
+    externalCreatedDate: v.optional(v.string()), // legacy field kept for existing docs
     externalUpdatedDate: v.optional(v.string()),
     createdBy: v.optional(v.string()),
+
+    // Activity metrics (computed from comments)
+    lastActivityAt: v.optional(v.number()),        // ms — most recent comment timestamp
+    firstRepResponseAt: v.optional(v.number()),    // ms — first human rep comment timestamp
+    speedToLeadMinutes: v.optional(v.number()),    // minutes from creation to first rep response
+    totalComments: v.optional(v.number()),
+    repCommentCount: v.optional(v.number()),
 
     // Raw JSON backup
     rawData: v.optional(v.any()),
@@ -71,10 +80,28 @@ export default defineSchema({
     .index("by_status", ["status"])
     .index("by_dealership", ["dealership"])
     .index("by_salesPerson", ["salesPerson1Email"])
+    .index("by_lastActivity", ["lastActivityAt"])
+    .index("by_speedToLead", ["speedToLeadMinutes"])
     .searchIndex("search_buyer", {
       searchField: "buyerLastName",
       filterFields: ["status", "dealership"],
     }),
+
+  // ── Communications (individual comments per deal) ──
+  communications: defineTable({
+    dealId: v.id("deals"),
+    externalDealId: v.string(),
+    text: v.string(),
+    commentAt: v.number(),        // ms timestamp
+    commentAtIso: v.string(),     // original ISO string from API
+    authorName: v.string(),
+    authorEmail: v.string(),
+    isSystem: v.boolean(),        // true = eLead Parser / automated
+    editHistory: v.optional(v.any()),
+  })
+    .index("by_deal", ["dealId"])
+    .index("by_externalDeal", ["externalDealId"])
+    .index("by_date", ["commentAt"]),
 
   // ── Sync log ──
   syncLog: defineTable({
@@ -92,7 +119,7 @@ export default defineSchema({
     dealId: v.id("deals"),
     externalDealId: v.string(),
     actionType: v.string(), // "new_lead" | "status_change" | "follow_up" | "hot_lead"
-    priority: v.string(), // "urgent" | "high" | "medium" | "low"
+    priority: v.string(),   // "urgent" | "high" | "medium" | "low"
     title: v.string(),
     summary: v.string(),
     suggestedAction: v.optional(v.string()),

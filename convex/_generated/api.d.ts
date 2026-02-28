@@ -10,6 +10,7 @@
 
 import type * as aiActions from "../aiActions.js";
 import type * as chat from "../chat.js";
+import type * as communications from "../communications.js";
 import type * as crons from "../crons.js";
 import type * as deals from "../deals.js";
 import type * as sync from "../sync.js";
@@ -24,6 +25,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   aiActions: typeof aiActions;
   chat: typeof chat;
+  communications: typeof communications;
   crons: typeof crons;
   deals: typeof deals;
   sync: typeof sync;
