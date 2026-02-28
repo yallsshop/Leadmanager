@@ -1,0 +1,16 @@
+convex/deals.ts(15,37): error TS7006: Parameter 'q' implicitly has an 'any' type.
+convex/syncLog.ts(1,28): error TS6133: 'mutation' is declared but its value is never read.
+src/pages/Chat.tsx(4,21): error TS6133: 'User' is declared but its value is never read.
+src/pages/Chat.tsx(4,27): error TS6133: 'Loader2' is declared but its value is never read.
+src/pages/Chat.tsx(14,20): error TS2554: Expected 2 arguments, but got 1.
+src/pages/Chat.tsx(34,9): error TS2322: Type 'string | undefined' is not assignable to type 'Id<"deals"> | undefined'.
+  Type 'string' is not assignable to type 'Id<"deals">'.
+    Type 'string' is not assignable to type '{ __tableName: "deals"; }'.
+src/pages/Chat.tsx(43,35): error TS7006: Parameter 'd' implicitly has an 'any' type.
+src/pages/Chat.tsx(65,26): error TS7006: Parameter 'deal' implicitly has an 'any' type.
+src/pages/Chat.tsx(118,31): error TS2339: Property 'error' does not exist on type '{ _id: Id<"chatMessages">; _creationTime: number; metadata?: any; dealContext?: Id<"deals"> | undefined; role: string; content: string; }'.
+src/pages/Dashboard.tsx(12,34): error TS7006: Parameter 'd' implicitly has an 'any' type.
+src/pages/Dashboard.tsx(13,35): error TS7006: Parameter 'd' implicitly has an 'any' type.
+src/pages/Dashboard.tsx(14,35): error TS7006: Parameter 'd' implicitly has an 'any' type.
+src/pages/Deals.tsx(4,26): error TS6133: 'Car' is declared but its value is never read.
+src/pages/Deals.tsx(51,26): error TS7006: Parameter 'deal' implicitly has an 'any' type.

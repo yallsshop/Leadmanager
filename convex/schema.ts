@@ -1,0 +1,114 @@
+import { defineSchema, defineTable } from "convex/server";
+import { v } from "convex/values";
+
+export default defineSchema({
+  // ── Deals from Base44 ──
+  deals: defineTable({
+    externalId: v.string(), // Base44 `id` field
+    dealId: v.optional(v.number()),
+    status: v.string(),
+    dealType: v.optional(v.string()),
+    dealership: v.optional(v.string()),
+    leadSource: v.optional(v.string()),
+    assignmentMethod: v.optional(v.string()),
+    isAutoAssigned: v.optional(v.boolean()),
+
+    // Buyer info
+    buyerFirstName: v.optional(v.string()),
+    buyerLastName: v.optional(v.string()),
+    buyerMiddleName: v.optional(v.string()),
+    buyerEmail: v.optional(v.string()),
+    buyerMobile: v.optional(v.string()),
+    buyerPrimaryPhone: v.optional(v.string()),
+    buyerAddress: v.optional(v.string()),
+    buyerCity: v.optional(v.string()),
+    buyerState: v.optional(v.string()),
+    buyerZip: v.optional(v.string()),
+
+    // Vehicle info
+    vehicleVin: v.optional(v.string()),
+    vehicleMake: v.optional(v.string()),
+    vehicleModel: v.optional(v.string()),
+    vehicleYear: v.optional(v.string()),
+    vehicleTrim: v.optional(v.string()),
+    vehicleStockNumber: v.optional(v.string()),
+    vehicleCondition: v.optional(v.string()),
+
+    // Sales team
+    salesPerson1Name: v.optional(v.string()),
+    salesPerson1FirstName: v.optional(v.string()),
+    salesPerson1LastName: v.optional(v.string()),
+    salesPerson1Email: v.optional(v.string()),
+
+    // Trade-in
+    hasTradeIn: v.optional(v.boolean()),
+    tradeMake: v.optional(v.string()),
+    tradeModel: v.optional(v.string()),
+    tradeYear: v.optional(v.string()),
+
+    // Deal progress
+    customerInShowroom: v.optional(v.boolean()),
+    steps: v.optional(v.any()),
+    comments: v.optional(v.any()),
+    communications: v.optional(v.any()),
+
+    // AI fields
+    aiScore: v.optional(v.number()),
+    aiRiskLevel: v.optional(v.string()),
+    aiRecommendations: v.optional(v.any()),
+    aiScoredDate: v.optional(v.string()),
+
+    // Timestamps
+    originalCreatedDate: v.optional(v.string()),
+    externalCreatedDate: v.optional(v.string()),
+    externalUpdatedDate: v.optional(v.string()),
+    createdBy: v.optional(v.string()),
+
+    // Raw JSON backup
+    rawData: v.optional(v.any()),
+  })
+    .index("by_externalId", ["externalId"])
+    .index("by_status", ["status"])
+    .index("by_dealership", ["dealership"])
+    .index("by_salesPerson", ["salesPerson1Email"])
+    .searchIndex("search_buyer", {
+      searchField: "buyerLastName",
+      filterFields: ["status", "dealership"],
+    }),
+
+  // ── Sync log ──
+  syncLog: defineTable({
+    startedAt: v.number(),
+    completedAt: v.optional(v.number()),
+    status: v.string(), // "running" | "success" | "error"
+    dealsFound: v.optional(v.number()),
+    dealsAdded: v.optional(v.number()),
+    dealsUpdated: v.optional(v.number()),
+    errorMessage: v.optional(v.string()),
+  }).index("by_status", ["status"]),
+
+  // ── AI notifications / actions ──
+  aiActions: defineTable({
+    dealId: v.id("deals"),
+    externalDealId: v.string(),
+    actionType: v.string(), // "new_lead" | "status_change" | "follow_up" | "hot_lead"
+    priority: v.string(), // "urgent" | "high" | "medium" | "low"
+    title: v.string(),
+    summary: v.string(),
+    suggestedAction: v.optional(v.string()),
+    status: v.string(), // "pending" | "approved" | "executed" | "dismissed"
+    executedAt: v.optional(v.number()),
+    metadata: v.optional(v.any()),
+  })
+    .index("by_status", ["status"])
+    .index("by_dealId", ["dealId"])
+    .index("by_priority", ["priority"]),
+
+  // ── Chat messages (AI assistant) ──
+  chatMessages: defineTable({
+    role: v.string(), // "user" | "assistant" | "system"
+    content: v.string(),
+    dealContext: v.optional(v.id("deals")),
+    metadata: v.optional(v.any()),
+  }),
+});
