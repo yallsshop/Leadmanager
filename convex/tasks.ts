@@ -112,12 +112,38 @@ export const insertTask = internalMutation({
 export const getRepDeals = internalQuery({
   args: { repEmail: v.string() },
   handler: async (ctx, { repEmail }) => {
-    const deals = await ctx.db
+    // Try by email index first
+    const byEmail = await ctx.db
       .query("deals")
       .withIndex("by_salesPerson", (q) => q.eq("salesPerson1Email", repEmail))
       .collect();
 
-    return deals.filter((d) => {
+    // Also scan all deals for name-based matches (covers cases where email isn't set)
+    const allDeals = await ctx.db.query("deals").collect();
+    const byName = allDeals.filter((d) => {
+      const fname = (d.salesPerson1FirstName ?? "").toLowerCase().trim();
+      const lname = (d.salesPerson1LastName ?? "").toLowerCase().trim();
+      const fullName = (d.salesPerson1Name ?? "").toLowerCase().trim();
+      return (
+        (fname === "tyler" && lname.includes("nicheols")) ||
+        fname === "tnicheols" ||
+        lname === "tnicheols" ||
+        fullName.includes("tyler nicheols") ||
+        fullName.includes("tnicheols")
+      );
+    });
+
+    // Merge, deduplicate by _id, filter to active only
+    const seen = new Set<string>();
+    const merged = [];
+    for (const d of [...byEmail, ...byName]) {
+      if (!seen.has(d._id)) {
+        seen.add(d._id);
+        merged.push(d);
+      }
+    }
+
+    return merged.filter((d) => {
       const s = (d.status ?? "").toLowerCase();
       return s !== "sold" && s !== "closed_won" && s !== "future";
     });
@@ -230,7 +256,7 @@ export const generateForRep = action({
     if (!apiKey) throw new Error("GEMINI_API_KEY not set");
 
     const deals = await ctx.runQuery(internal.tasks.getRepDeals, { repEmail });
-    if (deals.length === 0) return { tasksCreated: 0 };
+    if (deals.length === 0) return { tasksCreated: 0, dealsFound: 0 };
 
     const now = Date.now();
 

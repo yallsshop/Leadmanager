@@ -258,7 +258,11 @@ export default function Tasks() {
     setLastGenResult(null);
     try {
       const result = await generate({ repEmail: MY_EMAIL });
-      setLastGenResult((result as any).tasksCreated ?? 0);
+      const r = result as any;
+      setLastGenResult(r.tasksCreated ?? 0);
+      if ((r.dealsFound ?? r.tasksCreated ?? 1) === 0) {
+        setGenerateError("No active deals found for your account. Make sure your deals are assigned to 'Tyler Nicheols' or 'tnicheols'.");
+      }
     } catch (e: any) {
       setGenerateError(e.message ?? "Generation failed");
     } finally {
