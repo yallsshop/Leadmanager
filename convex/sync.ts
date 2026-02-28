@@ -2,7 +2,6 @@ import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 
 const BASE44_API = "https://base44.app/api/apps/6900d8f18678d0668840afe5/entities/Deal?sort=-created_date&limit=10000";
-const APP_ID = "6900d8f18678d0668840afe5";
 
 // ── Poll Base44 for deals and sync to Convex ──
 export const pollDeals = internalAction({
