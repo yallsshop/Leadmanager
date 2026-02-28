@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom";
 import { useState, useMemo } from "react";
 import { formatSpeedToLead } from "../lib/time";
 import clsx from "clsx";
+import { useStore, MY_EMAIL } from "../store/useStore";
+import { applyGlobalFilters, isActive } from "../lib/filters";
 
 function classifyTemp(deal: any): "hot" | "warm" | "cold" {
   if (deal.aiTemperature) return deal.aiTemperature;
@@ -21,15 +23,41 @@ export default function Dashboard() {
   const dashStats = useQuery(api.deals.dashboardStats);
   const [leaderSort, setLeaderSort] = useState<LeaderSortKey>("total");
   const [leaderAsc, setLeaderAsc] = useState(false);
+  const { myDealsMode, conditionFilter, brandFilter } = useStore();
 
-  // Temp counts from client-side classification
+  // Apply all active filters
+  const visibleDeals = useMemo(() => {
+    let d = deals ?? [];
+    if (myDealsMode) d = d.filter((x: any) => x.salesPerson1Email?.toLowerCase() === MY_EMAIL);
+    return applyGlobalFilters(d, conditionFilter, brandFilter);
+  }, [deals, myDealsMode, conditionFilter, brandFilter]);
+
+  // Active pipeline only — exclude sold (incl. closed_won) and future
+  const activeDeals = useMemo(
+    () => visibleDeals.filter((d: any) => isActive(d.status)),
+    [visibleDeals]
+  );
+
   const tempCounts = useMemo(() => {
     const counts = { hot: 0, warm: 0, cold: 0 };
-    for (const d of deals ?? []) {
+    for (const d of activeDeals) {
       counts[classifyTemp(d)]++;
     }
     return counts;
-  }, [deals]);
+  }, [activeDeals]);
+
+  // Type breakdown: client-side when myDealsMode, server otherwise
+  const tb = useMemo(() => {
+    if (!myDealsMode) return dashStats?.typeBreakdown ?? {};
+    const map: Record<string, { total: number; sold: number }> = {};
+    for (const d of visibleDeals) {
+      const t = (d as any).dealType || "unknown";
+      if (!map[t]) map[t] = { total: 0, sold: 0 };
+      map[t].total++;
+      if ((d as any).status === "sold") map[t].sold++;
+    }
+    return map;
+  }, [myDealsMode, visibleDeals, dashStats]);
 
   // Sorted leaderboard
   const sortedLeaderboard = useMemo(() => {
@@ -51,7 +79,6 @@ export default function Dashboard() {
     return leaderAsc ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />;
   };
 
-  const tb = dashStats?.typeBreakdown ?? {};
   const typeCards = [
     { key: "internet",  label: "Internet",  icon: Globe,     color: "text-indigo-600 bg-indigo-50 border-indigo-200" },
     { key: "phone",     label: "Phone",     icon: Phone,     color: "text-emerald-600 bg-emerald-50 border-emerald-200" },
@@ -63,7 +90,9 @@ export default function Dashboard() {
     <div className="p-4 sm:p-6 lg:p-8 w-full max-w-7xl mx-auto space-y-8">
       <div>
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Dashboard</h2>
-        <p className="text-slate-500 text-sm mt-1">Real-time metrics across all leads.</p>
+        <p className="text-slate-500 text-sm mt-1">
+          {myDealsMode ? "Showing your deals — Tyler Nicheols" : "Real-time metrics across all leads."}
+        </p>
       </div>
 
       {/* Hot / Warm / Cold badges */}
@@ -85,7 +114,7 @@ export default function Dashboard() {
             >
               <Icon className="w-6 h-6" />
               <span className={clsx("text-3xl font-bold", num)}>
-                {deals ? tempCounts[key] : "—"}
+                {deals !== undefined ? tempCounts[key] : "—"}
               </span>
               <span className="text-xs font-semibold uppercase tracking-wider">{label}</span>
             </button>
@@ -151,11 +180,18 @@ export default function Dashboard() {
                 ) : sortedLeaderboard.length === 0 ? (
                   <tr><td colSpan={7} className="px-4 py-8 text-center text-slate-400">No internet leads yet</td></tr>
                 ) : (
-                  sortedLeaderboard.map((rep, i) => (
-                    <tr key={rep.email} className="hover:bg-indigo-50/30 transition-colors">
+                  sortedLeaderboard.map((rep, i) => {
+                    const isMe = rep.email?.toLowerCase() === MY_EMAIL;
+                    return (
+                    <tr key={rep.email} className={clsx(
+                      "transition-colors",
+                      isMe ? "bg-indigo-50 hover:bg-indigo-100/60" : "hover:bg-indigo-50/30"
+                    )}>
                       <td className="px-4 py-3 text-slate-400 font-mono text-xs">{i + 1}</td>
                       <td className="px-4 py-3">
-                        <div className="font-semibold text-slate-900">{rep.name}</div>
+                        <div className={clsx("font-semibold", isMe ? "text-indigo-700" : "text-slate-900")}>
+                          {rep.name}{isMe ? " 👤" : ""}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-semibold text-slate-800">{rep.total}</td>
                       <td className="px-4 py-3 text-emerald-700 font-semibold">{rep.sold}</td>
@@ -173,7 +209,8 @@ export default function Dashboard() {
                         {rep.avgSpeedToLead != null ? formatSpeedToLead(rep.avgSpeedToLead) : "—"}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

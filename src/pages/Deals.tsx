@@ -5,17 +5,33 @@ import { timeAgo, formatEasternShort, formatSpeedToLead } from "../lib/time";
 import { Search, Activity, Clock, ChevronDown, ChevronUp } from "lucide-react";
 import clsx from "clsx";
 import { DealDrawer } from "../components/DealDrawer";
+import { useStore, MY_EMAIL } from "../store/useStore";
+import { applyGlobalFilters, isSold, isFuture, isActive } from "../lib/filters";
 
 type SortKey = "lastActivityAt" | "dealCreatedAt" | "speedToLeadMinutes";
+type StatusTab = "active" | "sold" | "future";
 
 const STATUS_STYLES: Record<string, string> = {
-  sold: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  pending: "bg-amber-50 text-amber-700 border-amber-200",
-  appointment: "bg-blue-50 text-blue-700 border-blue-200",
-  future: "bg-purple-50 text-purple-700 border-purple-200",
-  archived: "bg-slate-100 text-slate-500 border-slate-200",
-  unsold: "bg-rose-50 text-rose-700 border-rose-200",
+  sold:        "bg-emerald-50 text-emerald-700 border-emerald-200",
+  closed_won:  "bg-emerald-50 text-emerald-700 border-emerald-200",
+  pending:     "bg-amber-50  text-amber-700  border-amber-200",
+  appointment: "bg-blue-50   text-blue-700   border-blue-200",
+  future:      "bg-purple-50 text-purple-700 border-purple-200",
+  archived:    "bg-slate-100 text-slate-500  border-slate-200",
+  unsold:      "bg-rose-50   text-rose-700   border-rose-200",
 };
+
+const TABS: { key: StatusTab; label: string }[] = [
+  { key: "active", label: "Active"  },
+  { key: "sold",   label: "Sold"    },
+  { key: "future", label: "Future"  },
+];
+
+function matchesTab(status: string | undefined, tab: StatusTab): boolean {
+  if (tab === "sold")   return isSold(status);
+  if (tab === "future") return isFuture(status);
+  return isActive(status);
+}
 
 export default function Deals() {
   const deals = useQuery(api.deals.list, { limit: 500 });
@@ -23,14 +39,18 @@ export default function Deals() {
   const [sortKey, setSortKey] = useState<SortKey>("lastActivityAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [selectedDeal, setSelectedDeal] = useState<any>(null);
+  const [statusTab, setStatusTab] = useState<StatusTab>("active");
+  const { myDealsMode, conditionFilter, brandFilter } = useStore();
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortAsc((a) => !a);
     else { setSortKey(key); setSortAsc(false); }
   };
 
-  const filtered = (deals ?? [])
-    .filter((d: any) => {
+  const filtered = applyGlobalFilters(
+    (deals ?? []).filter((d: any) => {
+      if (!matchesTab(d.status, statusTab)) return false;
+      if (myDealsMode && d.salesPerson1Email?.toLowerCase() !== MY_EMAIL) return false;
       if (!search) return true;
       const q = search.toLowerCase();
       return (
@@ -40,8 +60,6 @@ export default function Deals() {
       );
     })
     .sort((a: any, b: any) => {
-      // For activity sort: fall back to dealCreatedAt so new deals with zero
-      // activity still sort correctly by creation time, not buried at the bottom
       const av = sortKey === "lastActivityAt"
         ? (a.lastActivityAt ?? a.dealCreatedAt ?? 0)
         : (a[sortKey] ?? 0);
@@ -49,7 +67,10 @@ export default function Deals() {
         ? (b.lastActivityAt ?? b.dealCreatedAt ?? 0)
         : (b[sortKey] ?? 0);
       return sortAsc ? av - bv : bv - av;
-    });
+    }),
+    conditionFilter,
+    brandFilter
+  );
 
   const SortHeader = ({ label, k, className }: { label: string; k: SortKey; className?: string }) => (
     <th
@@ -65,12 +86,50 @@ export default function Deals() {
 
   return (
     <div className="p-4 lg:p-6 space-y-4 max-w-7xl mx-auto">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">All Leads</h2>
+          <h2 className="text-xl font-bold text-slate-900">{myDealsMode ? "My Leads" : "All Leads"}</h2>
           <p className="text-slate-400 text-xs mt-0.5">{filtered.length} deals</p>
         </div>
-        <div className="relative flex-1 max-w-xs">
+
+        {/* Status tabs */}
+        <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 gap-0.5">
+          {TABS.map(({ key, label }) => {
+            // Count for each tab (ignoring search but respecting rep/global filters)
+            const tabCount = applyGlobalFilters(
+              (deals ?? []).filter((d: any) => {
+                if (!matchesTab(d.status, key)) return false;
+                if (myDealsMode && d.salesPerson1Email?.toLowerCase() !== MY_EMAIL) return false;
+                return true;
+              }),
+              conditionFilter,
+              brandFilter
+            ).length;
+
+            return (
+              <button
+                key={key}
+                onClick={() => setStatusTab(key)}
+                className={clsx(
+                  "px-3 py-1.5 rounded-md text-xs font-semibold transition-all",
+                  statusTab === key
+                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                    : "text-slate-400 hover:text-slate-600"
+                )}
+              >
+                {label}
+                <span className={clsx(
+                  "ml-1.5 px-1.5 py-0.5 rounded-full text-[10px]",
+                  statusTab === key ? "bg-indigo-100 text-indigo-700" : "bg-slate-200 text-slate-500"
+                )}>
+                  {tabCount}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative flex-1 min-w-[200px] max-w-xs">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             value={search}
@@ -91,8 +150,8 @@ export default function Deals() {
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 hidden md:table-cell">Last Comment</th>
                 <SortHeader label="Activity" k="lastActivityAt" className="hidden lg:table-cell" />
-                <SortHeader label="Created" k="dealCreatedAt" className="hidden lg:table-cell" />
-                <SortHeader label="Speed" k="speedToLeadMinutes" className="hidden xl:table-cell" />
+                <SortHeader label="Created"  k="dealCreatedAt"  className="hidden lg:table-cell" />
+                <SortHeader label="Speed"    k="speedToLeadMinutes" className="hidden xl:table-cell" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

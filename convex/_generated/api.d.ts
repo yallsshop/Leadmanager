@@ -16,6 +16,7 @@ import type * as crons from "../crons.js";
 import type * as deals from "../deals.js";
 import type * as sync from "../sync.js";
 import type * as syncLog from "../syncLog.js";
+import type * as tasks from "../tasks.js";
 
 import type {
   ApiFromModules,
@@ -32,6 +33,7 @@ declare const fullApi: ApiFromModules<{
   deals: typeof deals;
   sync: typeof sync;
   syncLog: typeof syncLog;
+  tasks: typeof tasks;
 }>;
 
 /**

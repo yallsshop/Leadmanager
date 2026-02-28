@@ -1,10 +1,13 @@
 import { NavLink } from "react-router-dom";
-import { CarFront, LayoutDashboard, Settings, Users, MessageSquare, X } from "lucide-react";
-import { useStore } from "../store/useStore";
+import { CarFront, LayoutDashboard, Settings, Users, MessageSquare, X, ListTodo } from "lucide-react";
+import { useStore, MY_EMAIL } from "../store/useStore";
+import { useQuery } from "convex/react";
+import { api } from "../../convex/_generated/api";
 import clsx from "clsx";
 
 export function Sidebar() {
   const { sidebarOpen, toggleSidebar } = useStore();
+  const pendingCount = useQuery(api.tasks.countPending, { repEmail: MY_EMAIL }) ?? 0;
 
   return (
     <>
@@ -58,8 +61,25 @@ export function Sidebar() {
             <span>All Leads</span>
           </NavLink>
 
-          <NavLink 
-            to="/chats" 
+          <NavLink
+            to="/tasks"
+            className={({ isActive }) => clsx(
+              "flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors font-medium",
+              isActive ? "bg-indigo-500/10 text-indigo-400" : "text-slate-400 hover:bg-slate-800 hover:text-white"
+            )}
+            onClick={() => { if (window.innerWidth < 768) toggleSidebar(); }}
+          >
+            <ListTodo className="w-5 h-5" />
+            <span className="flex-1">My Tasks</span>
+            {pendingCount > 0 && (
+              <span className="bg-rose-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+                {pendingCount}
+              </span>
+            )}
+          </NavLink>
+
+          <NavLink
+            to="/chats"
             className={({ isActive }) => clsx(
               "flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors font-medium",
               isActive ? "bg-indigo-500/10 text-indigo-400" : "text-slate-400 hover:bg-slate-800 hover:text-white"
@@ -72,10 +92,17 @@ export function Sidebar() {
         </nav>
 
         <div className="mt-auto w-full pt-4 border-t border-slate-800">
-          <button className="flex items-center space-x-3 px-3 py-2 text-slate-400 hover:text-white transition-colors w-full text-left">
+          <NavLink
+            to="/settings"
+            className={({ isActive }) => clsx(
+              "flex items-center space-x-3 px-3 py-2 rounded-lg transition-colors font-medium w-full",
+              isActive ? "bg-indigo-500/10 text-indigo-400" : "text-slate-400 hover:bg-slate-800 hover:text-white"
+            )}
+            onClick={() => { if (window.innerWidth < 768) toggleSidebar(); }}
+          >
             <Settings className="w-5 h-5" />
-            <span className="font-medium">Settings</span>
-          </button>
+            <span>Settings</span>
+          </NavLink>
         </div>
       </aside>
     </>

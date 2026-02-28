@@ -1,19 +1,39 @@
 import { Outlet, NavLink, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
-import { Menu, Bell, LayoutDashboard, Users, Flame, MessageSquare } from "lucide-react";
+import { Menu, Bell, LayoutDashboard, Users, MessageSquare, Settings, User, Globe, ListTodo } from "lucide-react";
 import { useStore } from "../store/useStore";
+import type { Brand, Condition } from "../store/useStore";
 import clsx from "clsx";
 
 const MOBILE_TABS = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
-  { to: "/deals", label: "Leads", icon: Users, exact: false },
-  { to: "/pipeline", label: "Pipeline", icon: Flame, exact: false },
-  { to: "/chats", label: "Chat", icon: MessageSquare, exact: false },
+  { to: "/",        label: "Dashboard", icon: LayoutDashboard, exact: true  },
+  { to: "/deals",   label: "Leads",     icon: Users,           exact: false },
+  { to: "/tasks",   label: "Tasks",     icon: ListTodo,        exact: false },
+  { to: "/chats",   label: "Chat",      icon: MessageSquare,   exact: false },
+  { to: "/settings",label: "Settings",  icon: Settings,        exact: false },
+];
+
+const CONDITIONS: { key: Condition; label: string }[] = [
+  { key: "new",  label: "New"  },
+  { key: "used", label: "Used" },
+];
+
+const BRANDS: { key: Brand; label: string; color: string; active: string }[] = [
+  { key: "ford",    label: "Ford",    color: "border-blue-200  text-blue-700  hover:bg-blue-50",    active: "bg-blue-600  text-white border-blue-600"  },
+  { key: "lincoln", label: "Lincoln", color: "border-slate-300 text-slate-600 hover:bg-slate-50",   active: "bg-slate-700 text-white border-slate-700" },
+  { key: "nissan",  label: "Nissan",  color: "border-rose-200  text-rose-700  hover:bg-rose-50",    active: "bg-rose-600  text-white border-rose-600"  },
 ];
 
 export function Layout() {
-  const { toggleSidebar } = useStore();
+  const {
+    toggleSidebar,
+    myDealsMode, toggleMyDeals,
+    conditionFilter, setConditionFilter,
+    brandFilter, toggleBrandFilter,
+  } = useStore();
   const location = useLocation();
+
+  const hasFilters = conditionFilter !== null || brandFilter.length > 0;
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden font-sans text-slate-900">
@@ -38,6 +58,20 @@ export function Layout() {
           </div>
 
           <div className="flex items-center gap-3">
+            {/* My Deals toggle */}
+            <button
+              onClick={toggleMyDeals}
+              className={clsx(
+                "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-all",
+                myDealsMode
+                  ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                  : "bg-white text-slate-500 border-slate-200 hover:border-indigo-300 hover:text-indigo-600"
+              )}
+            >
+              {myDealsMode ? <User className="w-3.5 h-3.5" /> : <Globe className="w-3.5 h-3.5" />}
+              {myDealsMode ? "My Deals" : "All Deals"}
+            </button>
+
             <button className="p-2 text-slate-400 hover:text-slate-600 relative">
               <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full border-2 border-white" />
               <Bell className="w-5 h-5" />
@@ -47,6 +81,59 @@ export function Layout() {
             </div>
           </div>
         </header>
+
+        {/* Global Filter Bar */}
+        <div className="bg-white border-b border-slate-100 px-4 py-2 flex items-center gap-2 flex-wrap shrink-0">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mr-1">Filter</span>
+
+          {/* Condition toggles */}
+          <div className="flex items-center gap-1 border border-slate-200 rounded-lg p-0.5 bg-slate-50">
+            {CONDITIONS.map(({ key, label }) => (
+              <button
+                key={key}
+                onClick={() => setConditionFilter(key)}
+                className={clsx(
+                  "px-2.5 py-1 rounded-md text-xs font-semibold transition-all",
+                  conditionFilter === key
+                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                    : "text-slate-400 hover:text-slate-700"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Divider */}
+          <div className="h-5 w-px bg-slate-200" />
+
+          {/* Brand toggles */}
+          {BRANDS.map(({ key, label, color, active }) => (
+            <button
+              key={key}
+              onClick={() => toggleBrandFilter(key)}
+              className={clsx(
+                "px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all",
+                brandFilter.includes(key) ? active : color
+              )}
+            >
+              {label}
+            </button>
+          ))}
+
+          {/* Clear */}
+          {hasFilters && (
+            <>
+              <div className="h-5 w-px bg-slate-200" />
+              <button
+                onClick={() => { setConditionFilter(null); brandFilter.forEach((b) => toggleBrandFilter(b)); }}
+                className="text-xs text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                Clear
+              </button>
+            </>
+          )}
+        </div>
 
         {/* Main Content */}
         <main className="flex-1 overflow-auto bg-slate-50/50 pb-16 md:pb-0">

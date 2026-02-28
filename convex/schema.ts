@@ -138,6 +138,34 @@ export default defineSchema({
     .index("by_dealId", ["dealId"])
     .index("by_priority", ["priority"]),
 
+  // ── AI-generated tasks for reps ──
+  tasks: defineTable({
+    dealId: v.id("deals"),
+    repEmail: v.string(),
+    // Quick-display snapshot (no extra query needed in list)
+    buyerName: v.string(),
+    vehicleSummary: v.string(),
+    dealStatus: v.string(),
+    dealership: v.optional(v.string()),
+    // Task content
+    title: v.string(),
+    description: v.string(),
+    reasoning: v.optional(v.string()),
+    taskType: v.string(),    // call|email|sms|linkedin|voicemail|follow_up|recycle
+    priority: v.string(),    // urgent|high|medium|low
+    priorityScore: v.number(), // 1-100
+    dueText: v.optional(v.string()),
+    suggestedSteps: v.optional(v.array(v.string())),
+    // AI draft
+    aiDraft: v.optional(v.string()),
+    aiDraftType: v.optional(v.string()), // email|sms
+    // Lifecycle
+    status: v.string(),      // pending|done|dismissed
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_rep_status", ["repEmail", "status"])
+    .index("by_deal", ["dealId"]),
+
   // ── Chat messages (AI assistant) ──
   chatMessages: defineTable({
     role: v.string(), // "user" | "assistant" | "system"
