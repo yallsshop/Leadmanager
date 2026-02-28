@@ -196,3 +196,57 @@ export const updateStatus = mutation({
     await ctx.db.patch(args.id, { status: args.status });
   },
 });
+
+// ── Dashboard stats: deal type breakdown + rep leaderboard ──
+export const dashboardStats = query({
+  args: {},
+  handler: async (ctx) => {
+    const allDeals = await ctx.db.query("deals").collect();
+
+    // Deal type breakdown
+    const typeMap: Record<string, { total: number; sold: number }> = {};
+    for (const d of allDeals) {
+      const t = d.dealType || "unknown";
+      if (!typeMap[t]) typeMap[t] = { total: 0, sold: 0 };
+      typeMap[t].total++;
+      if (d.status === "sold") typeMap[t].sold++;
+    }
+
+    // Rep leaderboard — internet leads only
+    const repMap: Record<string, {
+      name: string;
+      email: string;
+      total: number;
+      sold: number;
+      speedSum: number;
+      speedCount: number;
+    }> = {};
+
+    for (const d of allDeals) {
+      if (d.dealType !== "internet") continue;
+      const email = d.salesPerson1Email || "unassigned";
+      const name = [d.salesPerson1FirstName, d.salesPerson1LastName].filter(Boolean).join(" ") || email;
+      if (!repMap[email]) repMap[email] = { name, email, total: 0, sold: 0, speedSum: 0, speedCount: 0 };
+      repMap[email].total++;
+      if (d.status === "sold") repMap[email].sold++;
+      if (d.speedToLeadMinutes != null) {
+        repMap[email].speedSum += d.speedToLeadMinutes;
+        repMap[email].speedCount++;
+      }
+    }
+
+    const repLeaderboard = Object.values(repMap)
+      .map((r) => ({
+        name: r.name,
+        email: r.email,
+        total: r.total,
+        sold: r.sold,
+        conversionRate: r.total > 0 ? Math.round((r.sold / r.total) * 100) : 0,
+        avgSpeedToLead: r.speedCount > 0 ? Math.round(r.speedSum / r.speedCount) : null,
+      }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 10);
+
+    return { typeBreakdown: typeMap, repLeaderboard };
+  },
+});
