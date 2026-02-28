@@ -1,4 +1,4 @@
-import { query, mutation, internalMutation } from "./_generated/server";
+import { query, mutation, internalMutation, internalQuery } from "./_generated/server";
 import { v } from "convex/values";
 
 // ── List deals with optional filters ──
@@ -186,6 +186,32 @@ export const upsert = internalMutation({
       const id = await ctx.db.insert("deals", dealData);
       return { action: "inserted" as const, id, changed: true };
     }
+  },
+});
+
+// ── List all deals (for metric recalculation) ──
+export const listAll = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db.query("deals").collect();
+  },
+});
+
+// ── Patch activity metrics only (for recalc action) ──
+export const updateMetrics = internalMutation({
+  args: {
+    id: v.id("deals"),
+    dealCreatedAt: v.optional(v.number()),
+    dealCreatedAtIso: v.optional(v.string()),
+    lastActivityAt: v.optional(v.number()),
+    firstRepResponseAt: v.optional(v.number()),
+    speedToLeadMinutes: v.optional(v.number()),
+    totalComments: v.number(),
+    repCommentCount: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const { id, ...fields } = args;
+    await ctx.db.patch(id, fields);
   },
 });
 

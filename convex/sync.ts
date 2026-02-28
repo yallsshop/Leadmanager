@@ -12,19 +12,37 @@ const SYSTEM_EMAILS = new Set([
 ]);
 
 // Detect system/automated comments (eLead Parser, service accounts, etc.)
-function isSystemComment(comment: any): boolean {
-  const email: string = comment.created_by || "";
-  const name: string = comment.created_by_name || "";
+// Exported so recalcAllMetrics can use the same logic
+export function isSystemComment(comment: any): boolean {
+  const emailRaw: string = comment.created_by || "";
+  const email = emailRaw.toLowerCase();
+  const name = (comment.created_by_name || "").toLowerCase();
+  const text: string = comment.text || "";
+
   return (
+    // Email-based checks (case-insensitive)
     email.includes("no-reply.base44.com") ||
     email.startsWith("service+") ||
     email.startsWith("system@") ||
-    SYSTEM_EMAILS.has(email) ||
-    name === "eLead Parser" ||
-    name === "Import System" ||
-    name === "Duplicate Prevention" ||
-    name === "ADF Import" ||
-    name === "System"
+    SYSTEM_EMAILS.has(emailRaw) ||
+
+    // Name-based exact match (case-insensitive)
+    name === "elead parser" ||
+    name === "import system" ||
+    name === "duplicate prevention" ||
+    name === "adf import" ||
+    name === "system" ||
+
+    // Name partial match — catches variations like "Duplicate Prevention System"
+    name.includes("duplicate prevention") ||
+    name.includes("elead") ||
+
+    // Text-based fallback — catches system bots regardless of author field values
+    text.startsWith("⚠️ DUPLICATE") ||
+    text.includes("DUPLICATE LEAD BLOCKED") ||
+    text === "Created by eLead Parser application" ||
+    text.startsWith("Created by eLead Parser") ||
+    text.startsWith("Created by ADF")
   );
 }
 
@@ -225,5 +243,33 @@ export const triggerSync = action({
   handler: async (ctx) => {
     await ctx.runAction(internal.sync.pollDeals);
     return { success: true };
+  },
+});
+
+// ── Recalculate speed-to-lead + rep metrics for ALL deals from stored rawData ──
+// Run from Convex dashboard: Functions > sync > recalcAllMetrics > Run
+// Use this after fixing isSystemComment to repair historical incorrect values.
+export const recalcAllMetrics = action({
+  args: {},
+  handler: async (ctx) => {
+    const allDeals: any[] = await ctx.runQuery(internal.deals.listAll, {});
+    let updated = 0;
+    for (const deal of allDeals) {
+      if (!deal.rawData) continue;
+      const metrics = computeMetrics(deal.rawData);
+      await ctx.runMutation(internal.deals.updateMetrics, {
+        id: deal._id,
+        dealCreatedAt: metrics.dealCreatedAt,
+        dealCreatedAtIso: metrics.dealCreatedAtIso,
+        lastActivityAt: metrics.lastActivityAt,
+        firstRepResponseAt: metrics.firstRepResponseAt,
+        speedToLeadMinutes: metrics.speedToLeadMinutes,
+        totalComments: metrics.totalComments,
+        repCommentCount: metrics.repCommentCount,
+      });
+      updated++;
+    }
+    console.log(`Recalculated metrics for ${updated} deals`);
+    return { updated };
   },
 });
