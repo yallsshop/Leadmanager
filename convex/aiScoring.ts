@@ -1,6 +1,9 @@
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { action, internalAction, internalMutation, internalQuery } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { v } from "convex/values";
+
+const GEMINI_MODEL = "gemini-3-flash-preview";
+const BATCH_SIZE = 30;
 
 // ── Patch AI score fields onto a deal ──
 export const patchAiScore = internalMutation({
@@ -20,29 +23,51 @@ export const patchAiScore = internalMutation({
   },
 });
 
-// ── Query: get unscored deals ──
+// ── Reset all AI scores (so deals get re-scored) ──
+export const resetAllScores = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const all = await ctx.db.query("deals").collect();
+    let count = 0;
+    for (const deal of all) {
+      if (deal.aiScoredAt !== undefined) {
+        await ctx.db.patch(deal._id, { aiScoredAt: undefined });
+        count++;
+      }
+    }
+    console.log(`Reset AI scores on ${count} deals`);
+    return count;
+  },
+});
+
+// ── Query: get all unscored deals ──
 export const getUnscoredDeals = internalQuery({
   args: {},
   handler: async (ctx): Promise<any[]> => {
     const all = await ctx.db.query("deals").collect();
-    return all.filter((d) => !d.aiScoredAt).slice(0, 50);
+    return all.filter((d) => !d.aiScoredAt);
   },
 });
 
-// ── Score up to 15 unscored deals per run ──
+// ── Score a batch of unscored deals (used by cron + chain mode) ──
 export const scoreDeals = internalAction({
-  args: {},
-  handler: async (ctx) => {
+  args: {
+    chain: v.optional(v.boolean()), // if true, schedules itself until all deals are scored
+  },
+  handler: async (ctx, args) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       console.error("GEMINI_API_KEY not set in Convex environment");
       return;
     }
 
-    const allDeals: any[] = await ctx.runQuery(internal.aiScoring.getUnscoredDeals, {});
-    const batch = allDeals.slice(0, 15);
+    const unscored: any[] = await ctx.runQuery(internal.aiScoring.getUnscoredDeals, {});
+    const batch = unscored.slice(0, BATCH_SIZE);
 
-    if (batch.length === 0) return;
+    if (batch.length === 0) {
+      console.log("AI scoring: all deals scored ✓");
+      return;
+    }
 
     let scored = 0;
     for (const deal of batch) {
@@ -58,15 +83,35 @@ export const scoreDeals = internalAction({
         console.error(`Failed to score deal ${deal._id}:`, err);
       }
     }
-    console.log(`AI scoring: scored ${scored}/${batch.length} deals`);
+
+    const remaining = unscored.length - batch.length;
+    console.log(`AI scoring: scored ${scored}/${batch.length}, ${remaining} remaining`);
+
+    // Chain: keep going until all deals are scored
+    if (args.chain && remaining > 0) {
+      await ctx.scheduler.runAfter(3000, internal.aiScoring.scoreDeals, { chain: true });
+    }
   },
 });
 
+// ── Public action: reset all scores + chain-score every deal ──
+// Trigger from Convex dashboard: Functions > aiScoring > scoreAllDeals > Run
+export const scoreAllDeals = action({
+  args: {},
+  handler: async (ctx) => {
+    const count: number = await ctx.runMutation(internal.aiScoring.resetAllScores, {});
+    await ctx.scheduler.runAfter(500, internal.aiScoring.scoreDeals, { chain: true });
+    console.log(`Bulk scoring started: ${count} deals queued`);
+    return { message: `Scoring started for ${count} deals. Check Convex logs for progress.` };
+  },
+});
+
+// ── Gemini API call ──
 async function scoreDealWithGemini(deal: any, apiKey: string) {
   const prompt = buildPrompt(deal);
 
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -74,7 +119,10 @@ async function scoreDealWithGemini(deal: any, apiKey: string) {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
           responseMimeType: "application/json",
-          temperature: 0.1,
+          // temperature: do NOT set — Gemini 3 defaults to 1.0, changing it degrades performance
+          thinkingConfig: {
+            thinkingLevel: "low", // fast classification, doesn't need deep reasoning
+          },
         },
       }),
     }
@@ -86,12 +134,12 @@ async function scoreDealWithGemini(deal: any, apiKey: string) {
 
   const json = await res.json();
   const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("No response from Gemini");
+  if (!text) throw new Error("No response text from Gemini");
 
   const parsed = JSON.parse(text);
 
   return {
-    aiTemperature: (parsed.temperature as "hot" | "warm" | "cold") ?? "cold",
+    aiTemperature: (["hot", "warm", "cold"].includes(parsed.temperature) ? parsed.temperature : "cold") as string,
     aiDealRank: Math.min(10, Math.max(1, Number(parsed.dealRank) || 5)),
     aiHasCarSelected: Boolean(parsed.hasCarSelected),
     aiHasTradeSubmitted: Boolean(parsed.hasTradeSubmitted),
@@ -106,36 +154,36 @@ function buildPrompt(deal: any): string {
     .map((c: any) => `[${c.created_by_name}]: ${c.text?.slice(0, 200)}`)
     .join("\n");
 
-  return `You are a car dealership CRM analyst. Score this lead based on the data below.
+  return `You are a car dealership CRM analyst. Score this lead.
 
 Deal info:
 - Status: ${deal.status}
 - Type: ${deal.dealType}
 - Customer in showroom: ${deal.customerInShowroom}
 - Has trade-in: ${deal.hasTradeIn}
-- Vehicle selected: ${deal.vehicleMake ? `${deal.vehicleYear} ${deal.vehicleMake} ${deal.vehicleModel}` : "none"}
-- Steps: ${JSON.stringify(deal.steps ?? {})}
+- Vehicle: ${deal.vehicleMake ? `${deal.vehicleYear} ${deal.vehicleMake} ${deal.vehicleModel}` : "none selected"}
+- Steps completed: ${JSON.stringify(deal.steps ?? {})}
 - Total comments: ${deal.totalComments ?? 0}
 - Rep comment count: ${deal.repCommentCount ?? 0}
 - Speed to lead (min): ${deal.speedToLeadMinutes ?? "N/A"}
 - Last 10 comments:
 ${comments || "None"}
 
-Respond ONLY with valid JSON matching this schema exactly:
+Respond ONLY with valid JSON:
 {
   "temperature": "hot" | "warm" | "cold",
   "dealRank": 1-10,
   "hasCarSelected": true | false,
   "hasTradeSubmitted": true | false,
   "hasAppointment": true | false,
-  "reason": "one sentence explaining the temperature rating"
+  "reason": "one sentence explaining temperature"
 }
 
 Rules:
-- hot = actively engaged, in showroom, or appointment set
-- warm = has interacted, responded to reps, or shown vehicle interest
-- cold = no engagement, no response, or abandoned
-- hasAppointment = true if comments or steps indicate an appointment is set
-- hasTradeSubmitted = true if trade-in info is present
+- hot = in showroom, appointment set, or actively negotiating
+- warm = engaged, responded to reps, or expressed interest in a vehicle
+- cold = no engagement, ghosted, or very new with zero rep interaction
+- hasAppointment = true if steps or comments mention an appointment
+- hasTradeSubmitted = true if trade-in data is present
 - hasCarSelected = true if a specific vehicle is on the deal`;
 }

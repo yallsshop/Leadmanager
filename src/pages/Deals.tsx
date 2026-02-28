@@ -40,8 +40,14 @@ export default function Deals() {
       );
     })
     .sort((a: any, b: any) => {
-      const av = a[sortKey] ?? 0;
-      const bv = b[sortKey] ?? 0;
+      // For activity sort: fall back to dealCreatedAt so new deals with zero
+      // activity still sort correctly by creation time, not buried at the bottom
+      const av = sortKey === "lastActivityAt"
+        ? (a.lastActivityAt ?? a.dealCreatedAt ?? 0)
+        : (a[sortKey] ?? 0);
+      const bv = sortKey === "lastActivityAt"
+        ? (b.lastActivityAt ?? b.dealCreatedAt ?? 0)
+        : (b[sortKey] ?? 0);
       return sortAsc ? av - bv : bv - av;
     });
 

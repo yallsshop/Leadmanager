@@ -10,11 +10,12 @@ crons.interval(
   internal.sync.pollDeals
 );
 
-// AI deal scoring every 5 minutes (~15 deals per run)
+// AI deal scoring every 5 minutes (~30 deals per run)
 crons.interval(
   "AI deal scoring",
   { minutes: 5 },
-  internal.aiScoring.scoreDeals
+  internal.aiScoring.scoreDeals,
+  { chain: false }
 );
 
 export default crons;
