@@ -8,7 +8,7 @@ interface AppState {
 }
 
 export const useStore = create<AppState>((set) => ({
-  sidebarOpen: true,
+  sidebarOpen: false,
   selectedDealId: null,
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
   setSelectedDealId: (id) => set({ selectedDealId: id }),

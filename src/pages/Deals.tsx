@@ -1,100 +1,161 @@
+import { useState } from "react";
 import { useQuery } from "convex/react";
-import { api } from "../../convex/_generated/api"; // Force Vite to restart
-import { timeAgo, formatEasternShort } from "../lib/time";
-import { Search, Filter, Mail, Phone } from "lucide-react";
+import { api } from "../../convex/_generated/api";
+import { timeAgo, formatEasternShort, formatSpeedToLead } from "../lib/time";
+import { Search, Activity, Clock, ChevronDown, ChevronUp } from "lucide-react";
 import clsx from "clsx";
+import { DealDrawer } from "../components/DealDrawer";
+
+type SortKey = "lastActivityAt" | "dealCreatedAt" | "speedToLeadMinutes";
+
+const STATUS_STYLES: Record<string, string> = {
+  sold: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  pending: "bg-amber-50 text-amber-700 border-amber-200",
+  appointment: "bg-blue-50 text-blue-700 border-blue-200",
+  future: "bg-purple-50 text-purple-700 border-purple-200",
+  archived: "bg-slate-100 text-slate-500 border-slate-200",
+  unsold: "bg-rose-50 text-rose-700 border-rose-200",
+};
 
 export default function Deals() {
-  const deals = useQuery(api.deals.list, { limit: 200 });
+  const deals = useQuery(api.deals.list, { limit: 500 });
+  const [search, setSearch] = useState("");
+  const [sortKey, setSortKey] = useState<SortKey>("lastActivityAt");
+  const [sortAsc, setSortAsc] = useState(false);
+  const [selectedDeal, setSelectedDeal] = useState<any>(null);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortKey === key) setSortAsc((a) => !a);
+    else { setSortKey(key); setSortAsc(false); }
+  };
+
+  const filtered = (deals ?? [])
+    .filter((d: any) => {
+      if (!search) return true;
+      const q = search.toLowerCase();
+      return (
+        [d.buyerFirstName, d.buyerLastName, d.buyerEmail, d.buyerPrimaryPhone,
+         d.vehicleMake, d.vehicleModel, d.leadSource, d.salesPerson1FirstName]
+          .some((v) => v?.toLowerCase().includes(q))
+      );
+    })
+    .sort((a: any, b: any) => {
+      const av = a[sortKey] ?? 0;
+      const bv = b[sortKey] ?? 0;
+      return sortAsc ? av - bv : bv - av;
+    });
+
+  const SortHeader = ({ label, k, className }: { label: string; k: SortKey; className?: string }) => (
+    <th
+      className={clsx("px-4 py-3 cursor-pointer select-none hover:bg-slate-100 transition-colors", className)}
+      onClick={() => toggleSort(k)}
+    >
+      <div className="flex items-center gap-1">
+        {label}
+        {sortKey === k ? (sortAsc ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />) : null}
+      </div>
+    </th>
+  );
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="p-4 lg:p-6 space-y-4 max-w-7xl mx-auto">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">All Deals</h2>
-          <p className="text-slate-500 text-sm mt-1">Manage and track your pipeline.</p>
+          <h2 className="text-xl font-bold text-slate-900">All Leads</h2>
+          <p className="text-slate-400 text-xs mt-0.5">{filtered.length} deals</p>
         </div>
-
-        <div className="flex items-center space-x-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input 
-              type="text" 
-              placeholder="Search..." 
-              className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full sm:w-64"
-            />
-          </div>
-          <button className="p-2 bg-white border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-            <Filter className="w-4 h-4" />
-          </button>
+        <div className="relative flex-1 max-w-xs">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search name, vehicle, rep..."
+            className="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 w-full"
+          />
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden overflow-x-auto">
-        <table className="w-full text-left text-sm whitespace-nowrap">
-          <thead className="bg-slate-50 text-slate-600 uppercase font-semibold text-[11px] tracking-wider border-b border-slate-200">
-            <tr>
-              <th className="px-6 py-4">Customer</th>
-              <th className="px-6 py-4">Vehicle</th>
-              <th className="px-6 py-4">Status</th>
-              <th className="px-6 py-4">Source</th>
-              <th className="px-6 py-4">Assigned To</th>
-              <th className="px-6 py-4">Created</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {!deals ? (
-               <tr><td colSpan={6} className="px-6 py-8 text-center text-slate-400">Loading deals...</td></tr>
-            ) : deals.length === 0 ? (
-               <tr><td colSpan={6} className="px-6 py-8 text-center text-slate-400">No deals found</td></tr>
-            ) : (
-              deals.map((deal: any) => (
-                <tr key={deal._id} className="hover:bg-slate-50/50 transition-colors cursor-pointer group">
-                  <td className="px-6 py-4">
-                    <div className="font-medium text-slate-900 group-hover:text-indigo-600 transition-colors">
-                      {deal.buyerFirstName || 'Unknown'} {deal.buyerLastName || ''}
-                    </div>
-                    <div className="flex items-center space-x-3 mt-1 text-slate-400">
-                      {deal.buyerEmail && <Mail className="w-3 h-3" />}
-                      {deal.buyerPrimaryPhone && <Phone className="w-3 h-3" />}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-slate-600">
-                    {deal.vehicleYear && <span className="mr-1">{deal.vehicleYear}</span>}
-                    {deal.vehicleMake && <span className="font-medium text-slate-800">{deal.vehicleMake}</span>}
-                    {deal.vehicleModel && <span className="ml-1">{deal.vehicleModel}</span>}
-                    {!deal.vehicleYear && !deal.vehicleMake && <span className="text-slate-400 italic">No vehicle specified</span>}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={clsx(
-                      "px-2.5 py-1 rounded-full text-xs font-medium border",
-                      deal.status?.toLowerCase() === 'sold' ? "bg-emerald-50 text-emerald-700 border-emerald-200" :
-                      deal.status?.toLowerCase() === 'pending' ? "bg-amber-50 text-amber-700 border-amber-200" :
-                      "bg-slate-100 text-slate-700 border-slate-200"
-                    )}>
-                      {deal.status || 'New'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-slate-500">
-                    {deal.leadSource || '-'}
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex items-center space-x-2">
-                       <div className="w-6 h-6 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-700 font-bold text-[10px]">
-                         {(deal.salesPerson1FirstName?.[0] || 'U')}
-                       </div>
-                       <span className="text-slate-600">{deal.salesPerson1FirstName || 'Unassigned'}</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-slate-500 text-xs text-right sm:text-left" title={formatEasternShort(deal.dealCreatedAt)}>
-                    {timeAgo(deal.dealCreatedAt ?? deal._creationTime)}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-slate-50 text-slate-500 text-[11px] font-semibold uppercase tracking-wider border-b border-slate-200">
+              <tr>
+                <th className="px-4 py-3">Customer</th>
+                <th className="px-4 py-3 hidden sm:table-cell">Vehicle</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 hidden md:table-cell">Last Comment</th>
+                <SortHeader label="Activity" k="lastActivityAt" className="hidden lg:table-cell" />
+                <SortHeader label="Created" k="dealCreatedAt" className="hidden lg:table-cell" />
+                <SortHeader label="Speed" k="speedToLeadMinutes" className="hidden xl:table-cell" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {!deals ? (
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">Loading...</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-400">No deals found</td></tr>
+              ) : (
+                filtered.map((deal: any) => {
+                  const statusStyle = STATUS_STYLES[deal.status?.toLowerCase()] ?? "bg-slate-100 text-slate-700 border-slate-200";
+                  const lastComment = deal.rawData?.comments?.slice(-1)?.[0];
+                  return (
+                    <tr
+                      key={deal._id}
+                      onClick={() => setSelectedDeal(deal)}
+                      className="hover:bg-indigo-50/40 transition-colors cursor-pointer group"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-slate-900 group-hover:text-indigo-700 transition-colors text-sm">
+                          {deal.buyerFirstName || "Unknown"} {deal.buyerLastName || ""}
+                        </div>
+                        <div className="text-xs text-slate-400 mt-0.5 truncate max-w-[140px]">
+                          {deal.leadSource || deal.dealType || "—"}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-600 text-sm hidden sm:table-cell">
+                        <span className="font-medium text-slate-800">{deal.vehicleMake}</span>
+                        {deal.vehicleModel ? ` ${deal.vehicleModel}` : ""}
+                        {deal.vehicleYear ? <span className="text-slate-400 ml-1 text-xs">{deal.vehicleYear}</span> : null}
+                        {!deal.vehicleMake && <span className="text-slate-300 italic text-xs">No vehicle</span>}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={clsx("px-2 py-0.5 rounded-full text-xs font-medium border", statusStyle)}>
+                          {deal.status || "new"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 hidden md:table-cell max-w-[240px]">
+                        {lastComment ? (
+                          <div>
+                            <p className="text-xs text-slate-600 truncate leading-relaxed">{lastComment.text?.slice(0, 90)}{lastComment.text?.length > 90 ? "…" : ""}</p>
+                            <p className="text-[11px] text-slate-400 mt-0.5">{lastComment.created_by_name} · {timeAgo(deal.lastActivityAt)}</p>
+                          </div>
+                        ) : <span className="text-xs text-slate-300 italic">No comments</span>}
+                      </td>
+                      <td className="px-4 py-3 hidden lg:table-cell">
+                        <div className="flex items-center gap-1 text-xs text-slate-500">
+                          <Activity className="w-3 h-3" />
+                          {timeAgo(deal.lastActivityAt)}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-slate-400 hidden lg:table-cell">
+                        {formatEasternShort(deal.dealCreatedAt)}
+                      </td>
+                      <td className="px-4 py-3 hidden xl:table-cell">
+                        <div className="flex items-center gap-1 text-xs text-amber-600">
+                          <Clock className="w-3 h-3" />
+                          {formatSpeedToLead(deal.speedToLeadMinutes)}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      {selectedDeal && <DealDrawer deal={selectedDeal} onClose={() => setSelectedDeal(null)} />}
     </div>
   );
 }
